@@ -9,6 +9,6 @@ class ProductTemplate(models.Model):
 
     mrp_request = fields.Boolean(
         string="Manufacturing Request",
-        help="Check this box to generate manufacturing request instead of "
-        "generating manufacturing orders from procurement.",
+        help="Check this box to generate a manufacturing request instead of "
+        "a manufacturing or purchase order from procurement.",
     )
