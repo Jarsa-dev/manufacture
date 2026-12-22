@@ -123,11 +123,15 @@ class StockRule(models.Model):
         return True
 
     def _split_request_procurements(self, procurements):
-        """Divert procurements that must generate a manufacturing request."""
+        """Divert procurements that must generate a manufacturing request.
+
+        The ones without a positive quantity are dropped, as `_run_manufacture`
+        does: `_run_buy` would subtract them from unrelated purchase lines."""
         remaining_procs = []
         for procurement, rule in procurements:
             if rule._need_production_request(procurement.product_id):
-                rule._run_production_request(*procurement)
+                if procurement.uom_id.compare(procurement.product_qty, 0) > 0:
+                    rule._run_production_request(*procurement)
             else:
                 remaining_procs.append((procurement, rule))
         return remaining_procs
