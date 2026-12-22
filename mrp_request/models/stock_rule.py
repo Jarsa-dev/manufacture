@@ -31,6 +31,8 @@ class StockRule(models.Model):
             values,
             bom,
         )
+        # The request keeps its own name for the unit of measure field.
+        data["product_uom_id"] = data.pop("uom_id")
         # Keep only the MO values that exist on the request: other modules
         # extend the MO values (e.g. sale_line_id from sale_mrp, project_id
         # from project_mrp) with fields the request does not have.

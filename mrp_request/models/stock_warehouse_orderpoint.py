@@ -12,7 +12,9 @@ class StockWarehouseOrderpoint(models.Model):
         quantity in progress, so the replenishment does not propose it
         again."""
         res = super()._quantity_in_progress()
-        request_groups = self.env["mrp.request"]._read_group(
+        # sudo: replenishment users may not have access to the requests
+        requests_sudo = self.env["mrp.request"].sudo()
+        request_groups = requests_sudo._read_group(
             [
                 ("orderpoint_id", "in", self.ids),
                 ("state", "not in", ["done", "cancel"]),
@@ -22,6 +24,6 @@ class StockWarehouseOrderpoint(models.Model):
         )
         for orderpoint, uom, pending_qty_sum in request_groups:
             res[orderpoint.id] += uom._compute_quantity(
-                pending_qty_sum, orderpoint.product_uom, round=False
+                pending_qty_sum, orderpoint.uom_id, round=False
             )
         return res

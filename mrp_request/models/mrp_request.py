@@ -67,7 +67,6 @@ class MrpProductionRequest(models.Model):
     )
     company_id = fields.Many2one(
         comodel_name="res.company",
-        string="Company",
         required=True,
         default=lambda self: self.env.company,
     )
@@ -105,7 +104,6 @@ class MrpProductionRequest(models.Model):
     )
     product_id = fields.Many2one(
         comodel_name="product.product",
-        string="Product",
         required=True,
         domain=[("type", "=", "consu")],
         tracking=True,
@@ -119,7 +117,7 @@ class MrpProductionRequest(models.Model):
         string="Required Quantity",
         required=True,
         tracking=True,
-        digits="Product Unit of Measure",
+        digits="Product Unit",
         default=1.0,
         readonly=True,
     )
@@ -133,7 +131,7 @@ class MrpProductionRequest(models.Model):
         compute="_compute_manufactured_qty",
         store=True,
         readonly=True,
-        digits="Product Unit of Measure",
+        digits="Product Unit",
         help="Sum of the quantities in Manufacturing Orders (in any state).",
     )
     done_qty = fields.Float(
@@ -141,14 +139,14 @@ class MrpProductionRequest(models.Model):
         store=True,
         readonly=True,
         compute="_compute_manufactured_qty",
-        digits="Product Unit of Measure",
+        digits="Product Unit",
         help="Sum of the quantities in all done Manufacturing Orders.",
     )
     pending_qty = fields.Float(
         string="Pending Quantity",
         compute="_compute_manufactured_qty",
         store=True,
-        digits="Product Unit of Measure",
+        digits="Product Unit",
         readonly=True,
         help="Quantity pending to add to Manufacturing Orders "
         "to fulfill the Manufacturing Request requirement.",
@@ -175,7 +173,6 @@ class MrpProductionRequest(models.Model):
     )
     picking_type_id = fields.Many2one(
         comodel_name="stock.picking.type",
-        string="Picking Type",
         default=lambda self: self._default_picking_type_id(),
         required=True,
         readonly=True,
@@ -185,9 +182,7 @@ class MrpProductionRequest(models.Model):
         inverse_name="created_mrp_request_id",
         string="Stock Movements of Produced Goods",
     )
-    orderpoint_id = fields.Many2one(
-        comodel_name="stock.warehouse.orderpoint", string="Orderpoint"
-    )
+    orderpoint_id = fields.Many2one(comodel_name="stock.warehouse.orderpoint")
 
     _name_uniq = models.Constraint(
         "unique(name, company_id)",
@@ -288,10 +283,8 @@ class MrpProductionRequest(models.Model):
 
     def _check_reset_allowed(self):
         if any(
-            [
-                s in self._get_mo_valid_states()
-                for s in self.mapped("mrp_production_ids.state")
-            ]
+            s in self._get_mo_valid_states()
+            for s in self.mapped("mrp_production_ids.state")
         ):
             raise UserError(
                 self.env._(
@@ -306,7 +299,7 @@ class MrpProductionRequest(models.Model):
         return True
 
     def _check_cancel_allowed(self):
-        if any([s == "done" for s in self.mapped("state")]):
+        if any(s == "done" for s in self.mapped("state")):
             raise UserError(
                 self.env._(
                     "You cannot reject a manufacturing request related to "
