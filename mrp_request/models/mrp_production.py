@@ -27,8 +27,9 @@ class MrpProduction(models.Model):
             request = production.mrp_request_id
             if request and request.move_dest_ids:
                 production.move_finished_ids.filtered(
-                    lambda m, production=production: m.product_id
-                    == production.product_id
+                    lambda m, production=production: (
+                        m.product_id == production.product_id
+                    )
                 ).write(
                     {
                         "move_dest_ids": [

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <templates id="template">
     <t
         t-name="mrp_request.ForecastedDetails"
@@ -8,8 +8,8 @@
         <xpath expr="//tr[@name='draft_picking_in']" position="after">
             <tr
                 t-if="currentProduct.mrp_request_qty and currentProduct.mrp_request_qty.in"
-                name="mrp_request_in"
                 t-attf-class="#{multipleProducts and 'collapse show' or ''} collapseGroup_#{line.product.id}"
+                name="mrp_request_in"
             >
                 <td />
                 <td>Confirmed Manufacturing Requests</td>

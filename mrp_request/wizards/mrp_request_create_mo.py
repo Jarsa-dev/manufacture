@@ -125,9 +125,11 @@ class MrpProductionRequestCreateMo(models.TransientModel):
         # the MO finished move line in the SFP is duplicated.
         request = self.mrp_request_id
         mo_origin_move = request.reference_ids.move_ids.filtered(
-            lambda m: m.location_id == request.location_dest_id
-            and m.state != "cancel"
-            and m.product_id == request.product_id
+            lambda m: (
+                m.location_id == request.location_dest_id
+                and m.state != "cancel"
+                and m.product_id == request.product_id
+            )
         )
         if mo_origin_move:
             mo.move_finished_ids.filtered(
