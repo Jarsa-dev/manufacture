@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <!-- Copyright 2017-18 ForgeFlow S.L.
      License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl-3.0) -->
 <odoo>
@@ -297,8 +297,8 @@
         </field>
     </record>
     <menuitem
-        action="mrp_request_action"
         id="menu_mrp_request_act"
+        action="mrp_request_action"
         parent="mrp.menu_mrp_manufacturing"
         sequence="10"
     />
