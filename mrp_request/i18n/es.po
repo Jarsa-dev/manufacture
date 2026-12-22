@@ -1012,9 +1012,9 @@ msgstr "Regla de stock"
 
 #. module: mrp_request
 #: model:ir.model.fields,help:mrp_request.field_mrp_request__manufactured_qty
-msgid "Sum of the quantities in Manufacturing Orders (in any state)."
+msgid "Sum of the quantities in Manufacturing Orders (not draft/cancelled)."
 msgstr ""
-"Suma de las cantidades en órdenes de fabricación (en cualquier estado)."
+"Suma de las cantidades en órdenes de fabricación (no borrador/canceladas)."
 
 #. module: mrp_request
 #: model:ir.model.fields,help:mrp_request.field_mrp_request__done_qty

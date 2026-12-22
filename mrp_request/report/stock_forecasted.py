@@ -15,8 +15,9 @@ class StockForecastedProductProduct(models.AbstractModel):
         res = super()._get_report_header(
             product_template_ids, product_ids, wh_location_ids
         )
-        domain = self._product_domain(product_template_ids, product_ids)
-        domain += [
+        products = self._get_products(product_template_ids, product_ids)
+        domain = [
+            ("product_id", "in", products.ids),
             ("state", "in", self.env["mrp.request"]._get_incoming_states()),
             ("location_dest_id", "in", wh_location_ids),
         ]

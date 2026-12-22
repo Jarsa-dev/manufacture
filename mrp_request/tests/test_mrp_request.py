@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
+from odoo.fields import Command
 from odoo.tests import Form, TransactionCase, new_test_user
 from odoo.tools import mute_logger
 
@@ -620,3 +621,80 @@ class TestMrpRequest(TransactionCase):
             form.name = "Test product form"
             form.mrp_request = True
         self.assertTrue(form.record.mrp_request)
+
+    def test_18_forecasted_report_template(self):
+        """Manual requests, with or without template, are considered in the
+        forecasted report of the product template."""
+        with Form(self.request_model) as form:
+            form.product_id = self.product
+            form.product_qty = 4.0
+        request = form.save()
+        template = self.product.product_tmpl_id
+        self.assertEqual(request.product_tmpl_id, template)
+        request.button_to_approve()
+        self.request_model.create(
+            {
+                "product_id": self.product.id,
+                "product_uom_id": self.product.uom_id.id,
+                "bom_id": self.bom.id,
+                "product_qty": 3.0,
+                "state": "to_approve",
+            }
+        )
+        docs = (
+            self.env["stock.forecasted_product_template"]
+            .with_context(warehouse_id=self.warehouse.id)
+            .get_report_values(template.ids)["docs"]
+        )
+        self.assertEqual(docs["product"][self.product.id]["mrp_request_qty"]["in"], 7.0)
+
+    def test_19_negative_procurement_manufacture(self):
+        """Decreased needs do not generate requests."""
+        self.procure(self.product, qty=-4.0)
+        self.assertFalse(self._get_request(self.product))
+
+    def test_20_negative_procurement_buy(self):
+        """Decreased needs of diverted products neither generate requests nor
+        reduce existing purchase lines."""
+        product = self.product_route_buy
+        vendor = self.env["res.partner"].create({"name": "Test vendor"})
+        product.seller_ids = [Command.create({"partner_id": vendor.id, "price": 1.0})]
+        self.procure(product, qty=10.0)
+        po_line = self.env["purchase.order.line"].search(
+            [("product_id", "=", product.id)]
+        )
+        self.assertEqual(po_line.product_qty, 10.0)
+        # Without the flag the standard reduces the line.
+        self.procure(product, qty=-1.0)
+        self.assertEqual(po_line.product_qty, 9.0)
+        product.mrp_request = True
+        self.procure(product, qty=-4.0)
+        self.assertEqual(po_line.product_qty, 9.0)
+        self.assertFalse(self._get_request(product))
+
+    def test_21_pending_qty(self):
+        """The pending quantity follows the required one and MOs to close are
+        still considered."""
+        self.procure(self.product)
+        request = self._get_request(self.product)
+        request.product_qty = 6.0
+        self.assertEqual(request.pending_qty, 6.0)
+        workcenter = self.env["mrp.workcenter"].create({"name": "Test workcenter"})
+        self.bom.operation_ids = [
+            Command.create({"name": "Test", "workcenter_id": workcenter.id})
+        ]
+        mo = self.production_model.create(
+            {
+                "product_id": self.product.id,
+                "bom_id": self.bom.id,
+                "product_qty": 6.0,
+                "mrp_request_id": request.id,
+            }
+        )
+        mo.action_confirm()
+        self.assertEqual(request.pending_qty, 0.0)
+        mo.workorder_ids.button_start()
+        mo.workorder_ids.button_finish()
+        self.assertEqual(mo.state, "to_close")
+        self.assertEqual(request.manufactured_qty, 6.0)
+        self.assertEqual(request.pending_qty, 0.0)

@@ -132,7 +132,7 @@ class MrpProductionRequest(models.Model):
         store=True,
         readonly=True,
         digits="Product Unit",
-        help="Sum of the quantities in Manufacturing Orders (in any state).",
+        help="Sum of the quantities in Manufacturing Orders (not draft/cancelled).",
     )
     done_qty = fields.Float(
         string="Quantity Done",
@@ -191,14 +191,16 @@ class MrpProductionRequest(models.Model):
 
     @api.model
     def _get_mo_valid_states(self):
-        return ["planned", "confirmed", "progress", "done"]
+        return ["confirmed", "progress", "to_close", "done"]
 
     @api.model
     def _get_incoming_states(self):
         """States where the request is considered as incoming quantity."""
         return ["to_approve", "approved"]
 
-    @api.depends("mrp_production_ids", "mrp_production_ids.state", "state")
+    @api.depends(
+        "product_qty", "mrp_production_ids", "mrp_production_ids.state", "state"
+    )
     def _compute_manufactured_qty(self):
         valid_states = self._get_mo_valid_states()
         for req in self:
@@ -219,6 +221,7 @@ class MrpProductionRequest(models.Model):
     @api.onchange("product_id")
     def _onchange_product_id(self):
         if self.product_id:
+            self.product_tmpl_id = self.product_id.product_tmpl_id
             self.product_uom_id = self.product_id.uom_id
             boms = self.env["mrp.bom"]._bom_find(
                 products=self.product_id,

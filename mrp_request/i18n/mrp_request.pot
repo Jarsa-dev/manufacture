@@ -815,7 +815,7 @@ msgstr ""
 
 #. module: mrp_request
 #: model:ir.model.fields,help:mrp_request.field_mrp_request__manufactured_qty
-msgid "Sum of the quantities in Manufacturing Orders (in any state)."
+msgid "Sum of the quantities in Manufacturing Orders (not draft/cancelled)."
 msgstr ""
 
 #. module: mrp_request
