@@ -4,8 +4,8 @@
 from unittest.mock import patch
 
 from odoo import fields
-from odoo.exceptions import UserError
-from odoo.tests.common import TransactionCase
+from odoo.exceptions import AccessError, UserError
+from odoo.tests import Form, TransactionCase, new_test_user
 from odoo.tools import mute_logger
 
 
@@ -27,9 +27,8 @@ class TestMrpRequest(TransactionCase):
         cls.stock_loc = cls.env.ref("stock.stock_location_stock")
         cls.route_manuf = cls.env.ref("mrp.route_warehouse0_manufacture")
         cls.route_buy = cls.env.ref("purchase_stock.route_warehouse0_buy")
-        # In 19.0 the warehouse Buy route is not product selectable by
-        # default and `route_ids` reads are filtered by the field domain.
-        cls.route_buy.product_selectable = True
+        # These routes are not selectable on products by default.
+        (cls.route_manuf + cls.route_buy).product_selectable = True
 
         cls.component = cls.product_model.create(
             {"name": "Test component", "is_storable": True}
@@ -78,16 +77,16 @@ class TestMrpRequest(TransactionCase):
                 "product_max_qty": 50.0,
             }
         )
-        cls.test_user = cls.env["res.users"].create({"name": "John", "login": "test"})
-        cls.request_user = cls.env["res.users"].create(
-            {
-                "name": "Request user",
-                "login": "request_user",
-                "group_ids": [
-                    (4, cls.env.ref("mrp_request.group_mrp_request_user").id),
-                    (4, cls.env.ref("mrp.group_mrp_user").id),
-                ],
-            }
+        cls.test_user = new_test_user(cls.env, "test")
+        cls.request_user = new_test_user(
+            cls.env,
+            "request_user",
+            "mrp_request.group_mrp_request_user,mrp.group_mrp_user",
+        )
+        cls.request_manager = new_test_user(
+            cls.env,
+            "request_manager",
+            "mrp_request.group_mrp_request_manager,mrp.group_mrp_user",
         )
         # Products/BoMs are created while the registry is loading (at_install):
         # make sure pending values reach the DB and the cache is consistent.
@@ -100,7 +99,7 @@ class TestMrpRequest(TransactionCase):
             {
                 "product_id": product.id,
                 "product_tmpl_id": product.product_tmpl_id.id,
-                "product_uom_id": product.uom_id.id,
+                "uom_id": product.uom_id.id,
                 "product_qty": 1.0,
                 "type": "normal",
             }
@@ -433,3 +432,191 @@ class TestMrpRequest(TransactionCase):
         )
         self.assertEqual(line.bottle_neck_factor, 0.0)
         self.assertEqual(line.available_qty, 0.0)
+
+    def test_10_uom(self):
+        """The request is created in the unit of measure of the BoM and the
+        quantities are converted all the way down to the MO."""
+        uom_dozen = self.env.ref("uom.product_uom_dozen")
+        uom_unit = self.product.uom_id
+        self.bom.uom_id = uom_dozen
+        self.procure(self.product, qty=24.0)
+        request = self._get_request(self.product)
+        self.assertEqual(request.product_uom_id, uom_dozen)
+        self.assertEqual(request.product_qty, 2.0)
+        # Orderpoints and the forecast work in the unit of the product.
+        self.orderpoint.product_id = self.product
+        request.orderpoint_id = self.orderpoint
+        qty_in_progress = self.orderpoint._quantity_in_progress()
+        self.assertEqual(qty_in_progress[self.orderpoint.id], 24.0)
+        self.env.flush_all()
+        rows_in = self.env["report.stock.quantity"].search(
+            [("product_id", "=", self.product.id), ("state", "=", "in")]
+        )
+        self.assertEqual(sum(rows_in.mapped("product_qty")), 24.0)
+        # The wizard proposes the components in the unit of the BoM line.
+        request.button_approved()
+        wiz = self.wiz_model.with_context(
+            active_ids=request.ids, active_model="mrp.request"
+        ).create({})
+        wiz.compute_product_line_ids()
+        self.assertEqual(wiz.product_line_ids.product_uom_id, uom_unit)
+        self.assertEqual(wiz.product_line_ids.product_qty, 2.0)
+        wiz.mo_qty = 2.0
+        wiz.create_mo()
+        mo = request.mrp_production_ids
+        self.assertEqual(mo.uom_id, uom_dozen)
+        self.assertEqual(mo.product_uom_qty, 24.0)
+
+    def test_11_user_flow(self):
+        """Full flow through the forms with the users of each group."""
+        self.env["stock.quant"]._update_available_quantity(
+            self.component, self.stock_loc, 3.0
+        )
+        with Form(self.request_model.with_user(self.request_user)) as form:
+            form.product_id = self.product
+            form.product_qty = 6.0
+            form.assigned_to = self.request_manager
+        request = form.save()
+        self.assertEqual(request.requested_by, self.request_user)
+        self.assertEqual(request.bom_id, self.bom)
+        self.assertEqual(request.product_uom_id, self.product.uom_id)
+        request.button_to_approve()
+        request.with_user(self.request_manager).button_approved()
+        # The components reserved by the first MO are not free for the second.
+        for user, free_qty, qty, pending in (
+            (self.request_user, 3.0, 3.0, 3.0),
+            (self.request_manager, 0.0, 2.0, 1.0),
+        ):
+            wiz_form = Form(
+                self.wiz_model.with_user(user).with_context(
+                    active_ids=request.ids, active_model="mrp.request"
+                )
+            )
+            wiz = wiz_form.save()
+            wiz.compute_product_line_ids()
+            self.assertEqual(wiz.product_line_ids.available_qty, free_qty)
+            with Form(wiz) as wiz_form:
+                self.assertEqual(wiz_form.mo_qty, free_qty)
+                wiz_form.mo_qty = qty
+            action = wiz.create_mo()
+            mo = self.production_model.with_user(user).browse(action["res_id"])
+            self.assertEqual(mo.mrp_request_id, request)
+            self.assertEqual(mo.product_qty, qty)
+            self.assertEqual(mo.date_start, request.date_start)
+            mo.action_confirm()
+            self.assertEqual(request.pending_qty, pending)
+        self.assertEqual(request.manufactured_qty, 5.0)
+        request.with_user(self.request_manager).button_done()
+        self.assertEqual(request.state, "done")
+
+    def test_12_access_user(self):
+        """Users read their requests and the ones they follow, but they only
+        create and modify their own ones and never delete."""
+        vals = {"product_id": self.product.id, "bom_id": self.bom.id}
+        requests = self.request_model.create([dict(vals), dict(vals)])
+        followed, other = requests
+        followed.message_subscribe(self.request_user.partner_id.ids)
+        model = self.request_model.with_user(self.request_user)
+        own = model.create(dict(vals))
+        self.assertEqual(
+            model.search([("product_id", "=", self.product.id)]).ids,
+            ((own.sudo() + followed).sorted().ids),
+        )
+        self.assertEqual(followed.with_user(self.request_user).state, "draft")
+        own.description = "Test"
+        own.button_to_approve()
+        self.assertEqual(own.state, "to_approve")
+        with self.assertRaises(AccessError):
+            other.with_user(self.request_user).read(["state"])
+        for request in requests:
+            with self.assertRaises(AccessError):
+                request.with_user(self.request_user).description = "Test"
+        with self.assertRaises(AccessError):
+            model.create(dict(vals, requested_by=self.request_manager.id))
+        for request in requests + own.sudo():
+            with self.assertRaises(AccessError):
+                request.with_user(self.request_user).unlink()
+
+    def test_13_access_manager(self):
+        """Managers have full access to any request."""
+        vals = {"product_id": self.product.id, "bom_id": self.bom.id}
+        request = self.request_model.create(vals)
+        model = self.request_model.with_user(self.request_manager)
+        self.assertIn(request, model.search([]))
+        request = request.with_user(self.request_manager)
+        request.description = "Test"
+        self.assertEqual(request.description, "Test")
+        request.unlink()
+        self.assertTrue(model.create(dict(vals, requested_by=self.request_user.id)))
+
+    def test_14_access_multi_company(self):
+        """Requests of other companies are not accessible, not even to
+        managers."""
+        company = self.env["res.company"].create({"name": "Other company"})
+        warehouse = self.env["stock.warehouse"].search(
+            [("company_id", "=", company.id)], limit=1
+        )
+        self.env.user.company_ids += company
+        request = self.request_model.with_company(company).create(
+            {
+                "product_id": self.product.id,
+                "bom_id": self.bom.id,
+                "requested_by": self.request_user.id,
+            }
+        )
+        self.assertEqual(request.picking_type_id, warehouse.manu_type_id)
+        for user in (self.request_user, self.request_manager):
+            model = self.request_model.with_user(user)
+            self.assertNotIn(request, model.search([]))
+            for operation in ("read", "write", "create", "unlink"):
+                self.assertFalse(model.browse(request.id).has_access(operation))
+
+    def test_15_access_no_group(self):
+        """Users without the module groups have no access to requests, but
+        the forecast and the replenishment they use consider them."""
+        stock_user = new_test_user(self.env, "stock_user", "stock.group_stock_manager")
+        request = self.request_model.create(
+            {
+                "product_id": self.product_orderpoint.id,
+                "bom_id": self.product_orderpoint.bom_ids.id,
+                "product_qty": 4.0,
+                "orderpoint_id": self.orderpoint.id,
+                "state": "to_approve",
+            }
+        )
+        for operation in ("read", "write", "create", "unlink"):
+            self.assertFalse(request.with_user(stock_user).has_access(operation))
+        orderpoint = self.orderpoint.with_user(stock_user)
+        self.assertEqual(orderpoint._quantity_in_progress()[orderpoint.id], 4.0)
+        docs = (
+            self.env["stock.forecasted_product_product"]
+            .with_user(stock_user)
+            .with_context(warehouse_id=self.warehouse.id)
+            .get_report_values(self.product_orderpoint.ids)["docs"]
+        )
+        quantities = docs["product"][self.product_orderpoint.id]
+        self.assertEqual(quantities["mrp_request_qty"], {"in": 4.0, "out": 0.0})
+        self.assertEqual(quantities["qty"]["in"], 4.0)
+
+    def test_16_refresh_quantities(self):
+        """The server action recomputes the stored quantities."""
+        self.procure(self.product)
+        request = self._get_request(self.product)
+        request.pending_qty = 0.0
+        self.env.ref("mrp_request.action_server_mrp_request_refresh").with_user(
+            self.request_manager
+        ).with_context(active_model="mrp.request", active_ids=request.ids).run()
+        self.assertEqual(request.pending_qty, 4.0)
+
+    def test_17_product_form(self):
+        """The flag can be set even if no route is selectable on products."""
+        self.env["stock.route"].search([]).product_selectable = False
+        user = new_test_user(
+            self.env,
+            "product_manager",
+            "stock.group_stock_manager,product.group_product_manager",
+        )
+        with Form(self.env["product.template"].with_user(user)) as form:
+            form.name = "Test product form"
+            form.mrp_request = True
+        self.assertTrue(form.record.mrp_request)

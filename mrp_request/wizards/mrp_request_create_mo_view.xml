@@ -4,7 +4,7 @@
         <field name="name">mrp.request.create.mo.form</field>
         <field name="model">mrp.request.create.mo</field>
         <field name="arch" type="xml">
-            <form string="Select event to register">
+            <form string="Create Manufacturing Order">
                 <group name="origin" string="Manufacture Request status" col="6">
                     <group colspan="2">
                         <field name="mrp_request_id" options='{"no_open": True}' />
@@ -14,7 +14,7 @@
                             type="object"
                             string="Compute lines"
                             colspan="2"
-                            icon="fa-cogs"
+                            icon="settings"
                         />
                     </group>
                     <group colspan="4">
@@ -44,23 +44,12 @@
                     </group>
                     <group name="date_planned">
                         <label for="date_start" string="Deadline" />
-                        <div class="o_row">
-                            <field
-                                name="date_start"
-                                widget="daterange"
-                                options='{"related_end_date": "date_finished"}'
-                            />
-                            <i
-                                class="fa fa-long-arrow-right mx-2 oe_edit_only"
-                                aria-label="Arrow icon"
-                                title="Arrow"
-                            />
-                            <field
-                                name="date_finished"
-                                widget="daterange"
-                                options='{"related_start_date": "date_start"}'
-                            />
-                        </div>
+                        <field
+                            name="date_start"
+                            nolabel="1"
+                            widget="daterange"
+                            options="{'end_date_field': 'date_finished'}"
+                        />
                     </group>
                 </group>
                 <footer>

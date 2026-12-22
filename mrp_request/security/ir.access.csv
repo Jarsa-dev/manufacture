@@ -1,0 +1,7 @@
+id,name,model_id,group_id/id,operation,domain
+mrp_request_comp_rule,Manufacturing Request multi-company,mrp.request,,crud,"['|', ('company_id', 'in', company_ids), ('company_id', '=', False)]"
+mrp_request_followers_rule,Follow Manufacturing Request,mrp.request,group_mrp_request_user,r,"['|', ('requested_by', '=', user.id), ('message_partner_ids', 'in', [user.partner_id.id])]"
+mrp_request_rule,Manufacturing Request User,mrp.request,group_mrp_request_user,cru,"[('requested_by', '=', user.id)]"
+access_mrp_request_manager,Manufacturing Request Manager,mrp.request,group_mrp_request_manager,crud,
+access_mrp_request_create_mo,access_mrp_request_create_mo,mrp.request.create.mo,group_mrp_request_user,crud,
+access_mrp_request_create_mo_line,access_mrp_request_create_mo_line,mrp.request.create.mo.line,group_mrp_request_user,crud,

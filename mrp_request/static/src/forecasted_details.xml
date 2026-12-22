@@ -8,13 +8,13 @@
         <xpath expr="//tr[@name='draft_picking_in']" position="after">
             <tr
                 t-if="currentProduct.mrp_request_qty and currentProduct.mrp_request_qty.in"
-                t-attf-class="#{multipleProducts and 'collapse show' or ''} collapseGroup_#{line.product.id}"
+                t-attf-class="#{this.multipleProducts and 'collapse show' or ''} collapseGroup_#{line.product.id}"
                 name="mrp_request_in"
             >
                 <td />
                 <td>Confirmed Manufacturing Requests</td>
                 <td class="text-end text-success">
-                    <t t-out="_formatFloat(currentProduct.mrp_request_qty.in)" />
+                    <t t-out="this._formatFloat(currentProduct.mrp_request_qty.in)" />
                     <t t-out="line.uom_id.display_name" />
                 </td>
             </tr>

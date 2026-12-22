@@ -32,7 +32,7 @@ class MrpProductionRequestCreateMo(models.TransientModel):
         """
         bom_point = self.bom_id
         factor = self.mrp_request_id.product_uom_id._compute_quantity(
-            self.pending_qty, bom_point.product_uom_id
+            self.pending_qty, bom_point.uom_id
         )
         return bom_point.explode(
             self.mrp_request_id.product_id, factor / bom_point.product_qty
@@ -49,12 +49,10 @@ class MrpProductionRequestCreateMo(models.TransientModel):
 
     mrp_request_id = fields.Many2one(comodel_name="mrp.request", readonly=True)
     bom_id = fields.Many2one(related="mrp_request_id.bom_id", readonly=True)
-    mo_qty = fields.Float(
-        string="Quantity to Produce", digits="Product Unit of Measure"
-    )
+    mo_qty = fields.Float(string="Quantity to Produce", digits="Product Unit")
     pending_qty = fields.Float(
         related="mrp_request_id.pending_qty",
-        digits="Product Unit of Measure",
+        digits="Product Unit",
     )
     product_uom_id = fields.Many2one(related="mrp_request_id.product_uom_id")
     product_line_ids = fields.One2many(
@@ -92,7 +90,7 @@ class MrpProductionRequestCreateMo(models.TransientModel):
         return {
             "product_id": pl[0].product_id.id,
             "product_qty": pl[1]["qty"],
-            "product_uom_id": pl[0].product_uom_id.id,
+            "product_uom_id": pl[0].uom_id.id,
             "mrp_request_create_mo_id": self.id,
             "location_id": self.mrp_request_id.location_src_id.id,
         }
@@ -104,7 +102,7 @@ class MrpProductionRequestCreateMo(models.TransientModel):
             "product_id": request_id.product_id.id,
             "bom_id": request_id.bom_id.id,
             "product_qty": self.mo_qty,
-            "product_uom_id": self.product_uom_id.id,
+            "uom_id": self.product_uom_id.id,
             "mrp_request_id": self.mrp_request_id.id,
             "origin": request_id.origin,
             "location_src_id": request_id.location_src_id.id,
@@ -177,11 +175,9 @@ class MrpProductionRequestCreateMoLine(models.TransientModel):
                 rec.available_qty / rec.product_qty if rec.product_qty else 0.0
             )
 
-    product_id = fields.Many2one(
-        comodel_name="product.product", string="Product", required=True
-    )
+    product_id = fields.Many2one(comodel_name="product.product", required=True)
     product_qty = fields.Float(
-        string="Quantity Required", required=True, digits="Product Unit of Measure"
+        string="Quantity Required", required=True, digits="Product Unit"
     )
     product_uom_id = fields.Many2one(
         comodel_name="uom.uom", string="UoM", required=True
@@ -190,7 +186,7 @@ class MrpProductionRequestCreateMoLine(models.TransientModel):
     available_qty = fields.Float(
         string="Quantity Available",
         compute="_compute_available_qty",
-        digits="Product Unit of Measure",
+        digits="Product Unit",
     )
     bottle_neck_factor = fields.Float(compute="_compute_bottle_neck_factor")
     location_id = fields.Many2one(comodel_name="stock.location", required=True)
