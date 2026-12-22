@@ -18,10 +18,11 @@ class ReportStockQuantity(models.Model):
         self.env.cr.execute(
             "ALTER VIEW report_stock_quantity RENAME TO report_stock_quantity_core"
         )
-        report_period = int(
+        report_period = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param("stock.report_stock_quantity_period", default="3")
+            .get_int("stock.report_stock_quantity_period")
+            or 3
         )
         query = """
 CREATE or REPLACE VIEW report_stock_quantity AS (

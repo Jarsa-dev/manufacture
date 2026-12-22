@@ -21,11 +21,14 @@ class StockForecastedProductProduct(models.AbstractModel):
             ("location_dest_id", "in", wh_location_ids),
         ]
         qty_in = defaultdict(float)
-        for product, uom, pending_qty_sum in self.env["mrp.request"]._read_group(
+        # sudo: users opening the report may not have access to the requests
+        requests_sudo = self.env["mrp.request"].sudo()
+        request_groups = requests_sudo._read_group(
             domain,
             ["product_id", "product_uom_id"],
             ["pending_qty:sum"],
-        ):
+        )
+        for product, uom, pending_qty_sum in request_groups:
             qty_in[product.id] += uom._compute_quantity(
                 pending_qty_sum, product.uom_id, round=False
             )

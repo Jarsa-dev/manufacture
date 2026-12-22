@@ -5,7 +5,7 @@
     "summary": "Allows you to use Manufacturing Request as a previous "
     "step to Manufacturing Orders for better manufacture "
     "planification.",
-    "version": "19.0.1.0.0",
+    "version": "20.0.1.0.0",
     "development_status": "Mature",
     "maintainers": ["LoisRForgeFlow"],
     "category": "Manufacturing",
@@ -17,7 +17,7 @@
     "depends": ["mrp", "purchase_stock"],
     "data": [
         "security/mrp_request_security.xml",
-        "security/ir.model.access.csv",
+        "security/ir.access.csv",
         "data/mrp_request_sequence.xml",
         "wizards/mrp_request_create_mo_view.xml",
         "views/mrp_request_view.xml",
@@ -28,6 +28,9 @@
     "assets": {
         "web.assets_backend": [
             "mrp_request/static/src/forecasted_details.xml",
+        ],
+        "web.assets_tests": [
+            "mrp_request/static/tests/tours/*.js",
         ],
     },
 }
